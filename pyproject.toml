@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "unagi-kanban"
+version = "0.3.1"
+description = "Local-first kanban with a CLI, browser GUI, nested tasks, and an agent command protocol"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+keywords = ["kanban", "cli", "terminal", "project-management"]
+
+[project.scripts]
+kanban = "unagi_kanban.cli:main"
+
+[tool.setuptools]
+packages = ["unagi_kanban"]
+
+[tool.setuptools.package-data]
+unagi_kanban = ["web/*.html"]

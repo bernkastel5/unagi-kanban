@@ -1,0 +1,433 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Unagi Kanban</title>
+<script>
+try{document.documentElement.dataset.theme=localStorage.getItem('unagi-theme')||((window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light')}catch{document.documentElement.dataset.theme='light'}
+</script>
+<style>
+:root{color-scheme:light;--bg:#f4f1ea;--paper:#fffdf8;--ink:#20231f;--muted:#6c7169;--line:#d9d5ca;--green:#196b52;--green2:#d9eee5;--orange:#c76d36;--red:#ac3f3f;--blue:#315f85;--top:rgba(255,253,248,.92);--glow:#fff9e9;--column:#ebe8df;--column-line:#d8d4c9;--count:#dcd8cd;--card-line:#dedacf;--hover-line:#bbb8ad;--chip:#efede6;--track:#e4e1d8;--divider:#ece9e0;--tree-line:#cfcabf;--input:#fff;--shadow:0 12px 32px rgba(34,38,31,.09);font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:var(--bg)}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#111513;--paper:#1b211e;--ink:#edf1ec;--muted:#9ca69f;--line:#37403b;--green:#55b68f;--green2:#203a30;--orange:#e09a62;--red:#ef8585;--blue:#7fb0d8;--top:rgba(24,30,27,.94);--glow:#1e2b25;--column:#171c19;--column-line:#303934;--count:#2b332f;--card-line:#343e38;--hover-line:#5a685f;--chip:#29312d;--track:#303833;--divider:#313a35;--tree-line:#3b4640;--input:#151a17;--shadow:0 14px 38px rgba(0,0,0,.28)}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(circle at 8% 0,var(--glow) 0,transparent 30%),var(--bg)}button,input,select,textarea{font:inherit}button{cursor:pointer}.top{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:12px;padding:13px 24px;background:var(--top);border-bottom:1px solid var(--line);backdrop-filter:blur(14px)}.brand{display:flex;align-items:center;gap:9px;flex:0 0 auto;font-weight:850;letter-spacing:-.03em;white-space:nowrap}.mark{display:grid;place-items:center;width:31px;height:31px;color:#fff;background:var(--green);border-radius:10px;box-shadow:0 6px 14px #196b5233}.project-picker{position:relative;width:clamp(170px,21vw,245px);min-width:170px;flex:0 1 245px}.project-select{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;height:38px;border:1px solid var(--line);background:var(--input);color:var(--ink);border-radius:9px;padding:8px 10px;text-align:left;font-weight:650}.project-select:hover{border-color:var(--hover-line)}.project-select-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.project-menu{position:absolute;left:0;top:calc(100% + 8px);z-index:40;width:min(340px,calc(100vw - 28px));padding:9px;background:var(--paper);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow)}.project-menu input{margin-bottom:8px}.project-list{max-height:330px;overflow:auto}.project-option{display:flex;align-items:center;gap:8px;width:100%;padding:8px;border:0;border-radius:8px;background:transparent;color:var(--ink);text-align:left}.project-option:hover,.project-option.current{background:var(--chip)}.project-option-main{min-width:0;flex:1;border:0;background:transparent;color:var(--ink);padding:0;text-align:left}.project-option-name,.project-option-slug{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.project-option-name{font-weight:700}.project-option-slug{font:11px ui-monospace,SFMono-Regular,monospace;color:var(--muted)}.favorite-btn{border:0;background:transparent;color:var(--muted);padding:5px;font-size:18px;line-height:1}.favorite-btn.on{color:#d99c21}.project-list-empty{padding:18px 8px;text-align:center;color:var(--muted);font-size:12px}.grow{flex:1}.top-actions,.toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.view-switch{display:grid;grid-template-columns:repeat(3,96px);gap:8px}.view-switch .btn{width:100%;text-align:center}.theme-toggle{width:38px;height:38px;display:grid;place-items:center;padding:0!important;font-size:17px!important}.btn{border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:9px;padding:8px 11px;font-weight:650;transition:.15s}.btn:hover{border-color:var(--hover-line);transform:translateY(-1px)}.btn.primary{background:var(--green);border-color:var(--green);color:white}.btn.danger{color:var(--red)}.btn.icon{padding:6px 8px;font-size:13px}.btn.active{background:var(--green2);border-color:var(--green);color:var(--green)}select,input,textarea{width:100%;border:1px solid var(--line);background:var(--input);border-radius:9px;padding:9px 10px;color:var(--ink);outline:none}select:focus,input:focus,textarea:focus{border-color:#6ba18d;box-shadow:0 0 0 3px #6ba18d22}.shell{padding:25px}.heading{display:flex;align-items:flex-end;gap:16px;margin-bottom:18px}.heading h1{margin:0;font-size:27px;letter-spacing:-.035em}.heading p{margin:4px 0 0;color:var(--muted)}.toolbar{margin-left:auto}.search{width:230px}.overview-summary{display:grid;grid-template-columns:repeat(4,minmax(130px,1fr));gap:12px;margin-bottom:18px}.summary-card{padding:14px 16px;background:var(--paper);border:1px solid var(--line);border-radius:12px}.summary-value{display:block;font-size:24px;font-weight:850;letter-spacing:-.04em}.summary-label{color:var(--muted);font-size:12px}.overview-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:13px}.project-card{display:flex;flex-direction:column;min-height:190px;padding:15px;background:var(--paper);border:1px solid var(--card-line);border-radius:14px;box-shadow:0 4px 14px rgba(0,0,0,.05)}.project-card.favorite{border-color:#d6a12e}.project-card-head{display:flex;align-items:flex-start;gap:8px}.project-card h2{margin:0;font-size:17px;letter-spacing:-.02em}.project-card .description{min-height:37px;margin:7px 0 12px;color:var(--muted);font-size:12px;line-height:1.45}.project-metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:11px}.metric{padding:7px;background:var(--chip);border-radius:8px;text-align:center}.metric strong,.metric span{display:block}.metric strong{font-size:16px}.metric span{margin-top:2px;color:var(--muted);font-size:10px}.metric.overdue strong{color:var(--red)}.project-card-actions{display:flex;gap:7px;margin-top:auto}.project-card-actions .btn:first-child{flex:1}.overview-empty{padding:30px;text-align:center;color:var(--muted)}.board{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(285px,1fr);gap:14px;overflow-x:auto;align-items:start;padding-bottom:18px}.column{background:var(--column);border:1px solid var(--column-line);border-radius:14px;min-height:260px;max-height:calc(100vh - 190px);display:flex;flex-direction:column}.column-head{display:flex;align-items:center;gap:8px;padding:13px 13px 10px}.column-head h2{font-size:14px;margin:0;letter-spacing:.02em}.machine{font:11px ui-monospace,SFMono-Regular,monospace;color:var(--muted)}.count{margin-left:auto;padding:2px 7px;border-radius:99px;background:var(--count);color:var(--muted);font-size:12px}.cards{overflow-y:auto;padding:0 9px 12px}.card{background:var(--paper);border:1px solid var(--card-line);border-radius:11px;padding:11px;margin-bottom:8px;box-shadow:0 3px 10px rgba(40,43,37,.04)}.card:hover{border-color:var(--hover-line);box-shadow:0 7px 18px rgba(0,0,0,.12)}.card-top{display:flex;gap:8px;align-items:flex-start}.id{font:700 11px ui-monospace,SFMono-Regular,monospace;color:var(--blue);padding-top:2px}.title{font-weight:730;line-height:1.3;flex:1}.relation{font-size:11px;color:var(--blue);margin-top:6px}.meta{display:flex;gap:5px;flex-wrap:wrap;margin-top:8px}.chip{display:inline-flex;align-items:center;padding:3px 6px;border-radius:6px;background:var(--chip);color:var(--muted);font-size:11px}.chip.high{background:#f6dfdc;color:var(--red)}.chip.low{color:var(--muted)}.chip.due{background:#f6ead9;color:#9a5d2f}.chip.label{background:#e1ebf3;color:var(--blue)}:root[data-theme="dark"] .chip.high{background:#482829}:root[data-theme="dark"] .chip.due{background:#493522;color:#efb47f}:root[data-theme="dark"] .chip.label{background:#263a49}.progress{height:5px;border-radius:99px;background:var(--track);margin-top:9px;overflow:hidden}.progress span{display:block;height:100%;background:var(--green);border-radius:99px}.progress-caption{font-size:10px;color:var(--muted);margin-top:4px}.card-actions{display:flex;gap:5px;margin-top:9px;padding-top:8px;border-top:1px solid var(--divider)}.card-actions .btn{padding:4px 7px;font-size:11px}.tree{max-width:920px;margin:0 auto}.tree-node{margin:7px 0 7px 23px;border-left:1px solid var(--tree-line);padding-left:12px}.tree>.tree-node{margin-left:0;border-left:0;padding-left:0}.tree summary{list-style:none}.tree summary::-webkit-details-marker{display:none}.tree-row{display:flex;align-items:center;gap:8px;background:var(--paper);border:1px solid var(--line);border-radius:11px;padding:10px 12px;box-shadow:0 3px 10px #3331}.tree-row .title{cursor:pointer}.caret{color:var(--muted);width:16px}.tree-row:hover{border-color:var(--hover-line)}.empty{display:grid;place-items:center;min-height:60vh;text-align:center}.empty-card{max-width:500px;padding:38px;background:var(--paper);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow)}.empty h1{margin:0 0 8px}.empty p{color:var(--muted);line-height:1.55}.hidden{display:none!important}dialog{border:0;border-radius:16px;padding:0;background:var(--paper);color:var(--ink);box-shadow:0 24px 80px #2228;width:min(620px,calc(100vw - 28px))}dialog::backdrop{background:#25292266;backdrop-filter:blur(3px)}.dialog-head{display:flex;align-items:center;padding:17px 20px;border-bottom:1px solid var(--line)}.dialog-head h2{margin:0;font-size:19px}.dialog-body{padding:18px 20px}.dialog-foot{display:flex;justify-content:flex-end;gap:8px;padding:13px 20px;border-top:1px solid var(--line)}.grid{display:grid;grid-template-columns:1fr 1fr;gap:13px}.field{margin-bottom:13px}.field label{display:block;font-size:12px;font-weight:700;margin-bottom:5px}.field small{display:block;color:var(--muted);margin-top:5px;line-height:1.35}textarea{min-height:88px;resize:vertical}.toast{position:fixed;right:20px;bottom:20px;z-index:50;max-width:420px;padding:11px 14px;border-radius:10px;background:#1f2924;color:white;box-shadow:var(--shadow);transition:.2s}.toast.error{background:#8f3838}.status-dot{width:8px;height:8px;border-radius:50%;background:var(--orange)}.status-done .status-dot{background:var(--green)}.status-in_progress .status-dot{background:#d08a35}.status-review .status-dot{background:#7362a2}@media(max-width:760px){.top{padding:10px 12px;gap:8px;flex-wrap:wrap}.brand{flex:1}.project-picker{order:3;width:100%;flex-basis:100%}.project-menu{width:100%}.view-switch{grid-template-columns:repeat(3,86px);order:4}.shell{padding:15px}.heading{align-items:flex-start;flex-direction:column}.toolbar{margin-left:0;width:100%}.search{width:100%}.overview-summary{grid-template-columns:repeat(2,1fr)}.board{grid-auto-columns:minmax(270px,86vw)}.grid{grid-template-columns:1fr}.column{max-height:none}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="mark">鰻</span><span>Unagi Kanban</span></div>
+  <div class="project-picker" id="projectPicker">
+    <button class="project-select" id="projectPickerBtn" type="button" aria-haspopup="true" aria-expanded="false">
+      <span class="project-select-label" id="projectPickerLabel">Выбрать проект</span><span>⌄</span>
+    </button>
+    <div class="project-menu hidden" id="projectMenu">
+      <input id="projectSearch" type="search" placeholder="Найти проект…" autocomplete="off">
+      <div class="project-list" id="projectList"></div>
+    </div>
+  </div>
+  <div class="grow"></div>
+  <button class="btn icon theme-toggle" id="themeBtn" type="button" aria-label="Включить тёмную тему" title="Включить тёмную тему">☾</button>
+  <div class="view-switch">
+    <button class="btn" id="overviewViewBtn">Обзор</button>
+    <button class="btn active" id="boardViewBtn">Доска</button>
+    <button class="btn" id="treeViewBtn">Иерархия</button>
+  </div>
+  <button class="btn" id="newProjectBtn">+ Проект</button>
+</header>
+<main id="app" class="shell"><div class="empty"><p>Загрузка…</p></div></main>
+<div id="toast" class="toast hidden"></div>
+
+<dialog id="projectDialog">
+<form id="projectForm">
+  <div class="dialog-head"><h2 id="projectDialogTitle">Новый проект</h2></div>
+  <div class="dialog-body">
+    <input type="hidden" id="projectOriginalSlug">
+    <div class="field"><label for="projectName">Название *</label><input id="projectName" required placeholder="Например, Сайт-витрина"></div>
+    <div class="field"><label for="projectSlug">Slug</label><input id="projectSlug" pattern="[A-Za-z0-9-]+" placeholder="Создастся автоматически"><small id="projectSlugHint">Машинный идентификатор для команд: латиница, цифры, дефисы.</small></div>
+    <div class="field"><label for="projectDesc">Описание</label><textarea id="projectDesc" placeholder="Цель и границы проекта"></textarea></div>
+  </div>
+  <div class="dialog-foot"><button type="button" class="btn" data-close="projectDialog">Отмена</button><button class="btn primary" id="projectSubmitBtn">Создать</button></div>
+</form>
+</dialog>
+
+<dialog id="taskDialog">
+<form id="taskForm">
+  <div class="dialog-head"><h2 id="taskDialogTitle">Новая задача</h2></div>
+  <div class="dialog-body">
+    <input type="hidden" id="taskId">
+    <div class="field"><label for="taskTitle">Название *</label><input id="taskTitle" required></div>
+    <div class="field"><label for="taskDesc">Описание</label><textarea id="taskDesc" placeholder="Что сделать и как понять, что готово"></textarea></div>
+    <div class="grid">
+      <div class="field"><label for="taskStatus">Колонка</label><select id="taskStatus"></select></div>
+      <div class="field"><label for="taskParent">Родитель</label><select id="taskParent"></select><small id="depthHint">Без родителя — корневая задача.</small></div>
+      <div class="field"><label for="taskPriority">Приоритет</label><select id="taskPriority"><option value="low">Низкий</option><option value="medium">Средний</option><option value="high">Высокий</option></select></div>
+      <div class="field"><label for="taskProgress">Прогресс, %</label><input id="taskProgress" type="number" min="0" max="100" value="0"><small id="progressHint">Для задачи с подзадачами вычисляется автоматически.</small></div>
+      <div class="field"><label for="taskDue">Срок</label><input id="taskDue" type="date"></div>
+      <div class="field"><label for="taskLabels">Метки</label><input id="taskLabels" placeholder="docs, urgent"><small>Несколько меток — через запятую.</small></div>
+    </div>
+  </div>
+  <div class="dialog-foot"><button type="button" class="btn" data-close="taskDialog">Отмена</button><button class="btn primary">Сохранить</button></div>
+</form>
+</dialog>
+<script>
+'use strict';
+let state={projects:[],project:null,statuses:[],tasks:[],overview:[],max_depth:5};
+let currentView='board';
+let favorites=loadFavorites();
+const $=id=>document.getElementById(id);
+const esc=value=>String(value??'').replace(/[&<>'"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[ch]));
+
+function loadFavorites(){
+  try{
+    const value=JSON.parse(localStorage.getItem('unagi-favorites')||'[]');
+    return Array.isArray(value)?value.filter(item=>typeof item==='string'):[];
+  }catch{return []}
+}
+function saveFavorites(){try{localStorage.setItem('unagi-favorites',JSON.stringify(favorites))}catch{}}
+function isFavorite(slug){return favorites.includes(slug)}
+function toggleFavorite(slug,event){
+  if(event)event.stopPropagation();
+  favorites=isFavorite(slug)?favorites.filter(item=>item!==slug):[...favorites,slug];
+  saveFavorites();
+  renderProjectPicker();
+  if(currentView==='overview')renderWorkspace();
+}
+function setTheme(theme,persist=true){
+  const normalized=theme==='dark'?'dark':'light';
+  document.documentElement.dataset.theme=normalized;
+  const dark=normalized==='dark',button=$('themeBtn');
+  button.textContent=dark?'☀':'☾';
+  button.title=dark?'Включить светлую тему':'Включить тёмную тему';
+  button.setAttribute('aria-label',button.title);
+  if(persist){try{localStorage.setItem('unagi-theme',normalized)}catch{}}
+}
+function toggleTheme(){setTheme(document.documentElement.dataset.theme==='dark'?'light':'dark')}
+setTheme(document.documentElement.dataset.theme,false);
+
+async function api(path,options={}){
+  const response=await fetch(path,{headers:{'Content-Type':'application/json'},...options});
+  let payload;
+  try{payload=await response.json()}catch{throw new Error(`Сервер вернул HTTP ${response.status}`)}
+  if(!response.ok||!payload.ok)throw new Error(payload.error||`HTTP ${response.status}`);
+  return payload.data;
+}
+function toast(message,error=false){
+  const node=$('toast');
+  node.textContent=message;
+  node.className='toast'+(error?' error':'');
+  clearTimeout(toast.timer);
+  toast.timer=setTimeout(()=>node.classList.add('hidden'),3500);
+}
+async function load(slug){
+  try{
+    const query=slug?`?project=${encodeURIComponent(slug)}`:'';
+    state=await api('/api/state'+query);
+    favorites=favorites.filter(item=>state.projects.some(project=>project.slug===item));
+    saveFavorites();
+    if(state.project){try{localStorage.setItem('unagi-project',state.project.slug)}catch{}}
+    render();
+  }catch(error){
+    if(slug){try{localStorage.removeItem('unagi-project')}catch{}return load('')}
+    toast(error.message,true);
+  }
+}
+function findProject(slug){return state.projects.find(project=>project.slug===slug)}
+function statusLabel(name){return state.statuses.find(status=>status.name===name)?.label||name}
+
+function renderProjectPicker(){
+  const label=$('projectPickerLabel');
+  const button=$('projectPickerBtn');
+  if(!state.project){
+    label.textContent='Выбрать проект';
+    button.disabled=true;
+  }else{
+    label.textContent=(isFavorite(state.project.slug)?'★ ':'')+state.project.name;
+    button.disabled=false;
+  }
+  renderProjectList($('projectSearch').value);
+}
+function renderProjectList(query=''){
+  const needle=query.trim().toLowerCase();
+  const projects=state.projects
+    .filter(project=>`${project.name} ${project.slug} ${project.description}`.toLowerCase().includes(needle))
+    .sort((left,right)=>Number(isFavorite(right.slug))-Number(isFavorite(left.slug))||left.name.localeCompare(right.name,'ru'));
+  $('projectList').innerHTML=projects.length?projects.map(project=>`
+    <div class="project-option ${state.project?.slug===project.slug?'current':''}">
+      <button class="project-option-main" type="button" onclick="selectProject('${project.slug}')">
+        <span class="project-option-name">${esc(project.name)}</span>
+        <span class="project-option-slug">${esc(project.slug)}</span>
+      </button>
+      <button class="favorite-btn ${isFavorite(project.slug)?'on':''}" type="button" title="${isFavorite(project.slug)?'Убрать из избранного':'Добавить в избранное'}" onclick="toggleFavorite('${project.slug}',event)">${isFavorite(project.slug)?'★':'☆'}</button>
+    </div>`).join(''):'<div class="project-list-empty">Проекты не найдены</div>';
+}
+function toggleProjectMenu(force){
+  if(!state.projects.length)return;
+  const menu=$('projectMenu');
+  const open=force===undefined?menu.classList.contains('hidden'):force;
+  menu.classList.toggle('hidden',!open);
+  $('projectPickerBtn').setAttribute('aria-expanded',String(open));
+  if(open){
+    $('projectSearch').value='';
+    renderProjectList();
+    setTimeout(()=>$('projectSearch').focus(),0);
+  }
+}
+async function selectProject(slug){
+  toggleProjectMenu(false);
+  currentView='board';
+  await load(slug);
+}
+
+function render(){
+  renderProjectPicker();
+  for(const view of ['overview','board','tree']){
+    $(`${view}ViewBtn`).classList.toggle('active',currentView===view);
+  }
+  if(!state.project){
+    $('app').innerHTML=`<section class="empty"><div class="empty-card"><h1>Создайте первый проект</h1><p>Данные останутся в локальной SQLite-базе. Проект сразу получит колонки To do, В работе, Ревью и Готово.</p><button class="btn primary" onclick="openProject()">Создать проект</button></div></section>`;
+    return;
+  }
+  if(currentView==='overview'){
+    $('app').innerHTML=`<section class="heading"><div><h1>Обзор проектов</h1><p>${state.projects.length} ${projectWord(state.projects.length)} в локальной базе</p></div><div class="toolbar"><input class="search" id="overviewSearch" type="search" placeholder="Поиск по проектам"><button class="btn primary" onclick="openProject()">+ Проект</button></div></section><section id="workspace"></section>`;
+    $('overviewSearch').addEventListener('input',renderWorkspace);
+  }else{
+    const project=state.project;
+    $('app').innerHTML=`<section class="heading"><div><h1>${esc(project.name)}</h1><p>${esc(project.description||`slug: ${project.slug}`)}</p></div><div class="toolbar"><input class="search" id="searchInput" type="search" placeholder="Поиск по задачам"><button class="btn" onclick="addStatus()">+ Колонка</button><button class="btn primary" onclick="openTask()">+ Задача</button><button class="btn" onclick="openProject(state.project)">Редактировать</button><button class="btn danger" onclick="removeProject()">Удалить проект</button></div></section><section id="workspace"></section>`;
+    $('searchInput').addEventListener('input',renderWorkspace);
+  }
+  renderWorkspace();
+}
+function projectWord(count){
+  const mod100=count%100,mod10=count%10;
+  if(mod100>=11&&mod100<=14)return 'проектов';
+  if(mod10===1)return 'проект';
+  if(mod10>=2&&mod10<=4)return 'проекта';
+  return 'проектов';
+}
+function filteredTasks(){
+  const query=($('searchInput')?.value||'').trim().toLowerCase();
+  if(!query)return state.tasks;
+  return state.tasks.filter(task=>`${task.title} ${task.description} ${task.labels.join(' ')}`.toLowerCase().includes(query));
+}
+function renderWorkspace(){
+  const workspace=$('workspace');
+  if(!workspace)return;
+  if(currentView==='overview'){
+    workspace.className='';
+    workspace.innerHTML=renderOverview();
+    return;
+  }
+  if(currentView==='board'){
+    const tasks=filteredTasks();
+    workspace.className='board';
+    workspace.innerHTML=state.statuses.map(status=>{
+      const own=tasks.filter(task=>task.status===status.name);
+      return `<section class="column status-${esc(status.name)}"><div class="column-head"><span class="status-dot"></span><div><h2>${esc(status.label)}</h2><span class="machine">${esc(status.name)}</span></div><span class="count">${own.length}</span><button class="btn icon" title="Изменить подпись" onclick="renameStatus('${status.name}')">✎</button></div><div class="cards">${own.map(card).join('')||'<p style="padding:12px;color:var(--muted);font-size:12px">Нет задач</p>'}</div></section>`;
+    }).join('');
+  }else{
+    workspace.className='tree';
+    workspace.innerHTML=renderTree(filteredTasks());
+  }
+}
+function renderOverview(){
+  const query=($('overviewSearch')?.value||'').trim().toLowerCase();
+  const projectsBySlug=new Map(state.projects.map(project=>[project.slug,project]));
+  const items=state.overview
+    .filter(item=>{
+      const project=projectsBySlug.get(item.slug);
+      return project&&`${project.name} ${project.slug} ${project.description}`.toLowerCase().includes(query);
+    })
+    .sort((left,right)=>Number(isFavorite(right.slug))-Number(isFavorite(left.slug))||left.name.localeCompare(right.name,'ru'));
+  const totalTasks=state.overview.reduce((sum,item)=>sum+item.total,0);
+  const totalDone=state.overview.reduce((sum,item)=>sum+item.done,0);
+  const totalOverdue=state.overview.reduce((sum,item)=>sum+item.overdue,0);
+  const active=totalTasks-totalDone;
+  const summary=`<div class="overview-summary"><div class="summary-card"><span class="summary-value">${state.projects.length}</span><span class="summary-label">Проектов</span></div><div class="summary-card"><span class="summary-value">${totalTasks}</span><span class="summary-label">Всего задач</span></div><div class="summary-card"><span class="summary-value">${active}</span><span class="summary-label">Активных</span></div><div class="summary-card"><span class="summary-value" ${totalOverdue?'style="color:var(--red)"':''}>${totalOverdue}</span><span class="summary-label">Просрочено</span></div></div>`;
+  const cards=items.map(item=>{
+    const project=projectsBySlug.get(item.slug);
+    const favorite=isFavorite(item.slug);
+    return `<article class="project-card ${favorite?'favorite':''}"><div class="project-card-head"><div style="min-width:0;flex:1"><h2>${esc(project.name)}</h2><span class="machine">${esc(project.slug)}</span></div><button class="favorite-btn ${favorite?'on':''}" type="button" onclick="toggleFavorite('${project.slug}',event)" title="${favorite?'Убрать из избранного':'Добавить в избранное'}">${favorite?'★':'☆'}</button></div><p class="description">${esc(project.description||'Описание проекта не задано')}</p><div class="project-metrics"><div class="metric"><strong>${item.total}</strong><span>задач</span></div><div class="metric"><strong>${item.total-item.done}</strong><span>активных</span></div><div class="metric overdue"><strong>${item.overdue}</strong><span>просрочено</span></div></div><div class="progress"><span style="width:${item.done_percent}%"></span></div><div class="progress-caption">Готово ${item.done_percent}% · средний прогресс ${item.avg_progress}%</div><div class="project-card-actions"><button class="btn primary" onclick="openProjectBoard('${project.slug}')">Открыть доску</button><button class="btn" onclick="openProject(findProject('${project.slug}'))">Изменить</button></div></article>`;
+  }).join('');
+  return summary+`<div class="overview-grid">${cards||'<div class="overview-empty">Проекты не найдены</div>'}</div>`;
+}
+async function openProjectBoard(slug){currentView='board';await load(slug)}
+
+function card(task){
+  const statusIndex=state.statuses.findIndex(status=>status.name===task.status);
+  const meta=[];
+  if(task.parent_id!==null)meta.push(`<span class="chip">↳ #${task.parent_id} · уровень ${task.depth}</span>`);
+  if(task.priority!=='medium')meta.push(`<span class="chip ${task.priority}">${task.priority==='high'?'▲ высокий':'низкий'}</span>`);
+  if(task.due_date)meta.push(`<span class="chip due">${esc(task.due_date)}</span>`);
+  for(const label of task.labels)meta.push(`<span class="chip label">#${esc(label)}</span>`);
+  if(task.child_count)meta.push(`<span class="chip">${task.child_count} подзадач</span>`);
+  return `<article class="card"><div class="card-top"><span class="id">#${task.id}</span><span class="title" onclick="openTask(${task.id})">${esc(task.title)}</span></div>${meta.length?`<div class="meta">${meta.join('')}</div>`:''}<div class="progress"><span style="width:${task.progress}%"></span></div><div class="progress-caption">${task.progress}%${task.child_count?' · автоматически':''}</div><div class="card-actions"><button class="btn" title="Влево" ${statusIndex<=0?'disabled':''} onclick="moveTask(${task.id},-1)">←</button><button class="btn" title="Вправо" ${statusIndex>=state.statuses.length-1?'disabled':''} onclick="moveTask(${task.id},1)">→</button><button class="btn" onclick="openTask(null,${task.id})">+ подзадача</button><button class="btn" onclick="reorderTask(${task.id},'up')">↑</button><button class="btn" onclick="reorderTask(${task.id},'down')">↓</button>${task.status!=='done'?`<button class="btn" onclick="doneTask(${task.id})">Готово</button>`:''}<button class="btn danger" onclick="removeTask(${task.id})">×</button></div></article>`;
+}
+function renderTree(tasks){
+  const ids=new Set(tasks.map(task=>task.id));
+  const allById=new Map(state.tasks.map(task=>[task.id,task]));
+  for(const task of [...tasks]){
+    let parent=task.parent_id;
+    while(parent!==null&&allById.has(parent)){
+      ids.add(parent);
+      parent=allById.get(parent).parent_id;
+    }
+  }
+  const visible=state.tasks.filter(task=>ids.has(task.id));
+  const children=new Map();
+  for(const task of visible){
+    const key=task.parent_id!==null&&ids.has(task.parent_id)?task.parent_id:null;
+    if(!children.has(key))children.set(key,[]);
+    children.get(key).push(task);
+  }
+  const node=task=>{
+    const kids=children.get(task.id)||[];
+    const row=`<div class="tree-row"><span class="caret">${kids.length?'▸':'•'}</span><span class="id">#${task.id}</span><span class="chip">${esc(statusLabel(task.status))}</span><span class="title" onclick="openTask(${task.id})">${esc(task.title)}</span><span class="chip">${task.progress}%${task.child_count?' авто':''}</span><button class="btn icon" onclick="openTask(null,${task.id})">+ подзадача</button></div>`;
+    return kids.length?`<details class="tree-node"><summary>${row}</summary>${kids.map(node).join('')}</details>`:`<div class="tree-node">${row}</div>`;
+  };
+  const roots=children.get(null)||[];
+  return roots.map(node).join('')||'<div class="empty-card"><p>Задач не найдено.</p></div>';
+}
+function setView(view){
+  currentView=view;
+  toggleProjectMenu(false);
+  render();
+}
+
+function openProject(project=null){
+  $('projectForm').reset();
+  $('projectOriginalSlug').value=project?.slug||'';
+  $('projectName').value=project?.name||'';
+  $('projectSlug').value=project?.slug||'';
+  $('projectSlug').required=Boolean(project);
+  $('projectDesc').value=project?.description||'';
+  $('projectDialogTitle').textContent=project?'Редактировать проект':'Новый проект';
+  $('projectSubmitBtn').textContent=project?'Сохранить':'Создать';
+  $('projectSlugHint').textContent=project?'Изменение slug потребует использовать новое значение в командах.':'Оставьте пустым — slug создастся из названия автоматически.';
+  $('projectDialog').showModal();
+}
+async function saveProject(event){
+  event.preventDefault();
+  const original=$('projectOriginalSlug').value;
+  const payload={name:$('projectName').value,slug:$('projectSlug').value||null,description:$('projectDesc').value};
+  try{
+    const project=await api(original?`/api/projects/${encodeURIComponent(original)}`:'/api/projects',{method:original?'PATCH':'POST',body:JSON.stringify(payload)});
+    if(original&&original!==project.slug&&isFavorite(original)){
+      favorites=favorites.filter(item=>item!==original);
+      if(!isFavorite(project.slug))favorites.push(project.slug);
+      saveFavorites();
+    }
+    $('projectDialog').close();
+    if(!original)currentView='board';
+    await load(project.slug);
+    toast(original?'Проект сохранён':'Проект создан');
+  }catch(error){toast(error.message,true)}
+}
+async function addStatus(){
+  const name=prompt('Машинное имя колонки (например, blocked):');
+  if(!name)return;
+  const label=prompt('Видимая подпись (например, Заблокировано):',name);
+  if(label===null)return;
+  try{
+    await api('/api/statuses',{method:'POST',body:JSON.stringify({project:state.project.slug,name,label})});
+    await load(state.project.slug);
+    toast('Колонка добавлена');
+  }catch(error){toast(error.message,true)}
+}
+async function renameStatus(name){
+  const current=state.statuses.find(status=>status.name===name);
+  const label=prompt(`Новая видимая подпись для ${name}:`,current.label);
+  if(!label)return;
+  try{
+    await api(`/api/statuses/${encodeURIComponent(name)}`,{method:'PATCH',body:JSON.stringify({project:state.project.slug,label})});
+    await load(state.project.slug);
+    toast('Подпись изменена');
+  }catch(error){toast(error.message,true)}
+}
+function openTask(id=null,parentId=null){
+  const task=id===null?null:state.tasks.find(item=>item.id===id);
+  $('taskForm').reset();
+  $('taskId').value=task?.id||'';
+  $('taskDialogTitle').textContent=task?'Изменить задачу':parentId?'Новая подзадача':'Новая задача';
+  $('taskStatus').innerHTML=state.statuses.map(status=>`<option value="${esc(status.name)}">${esc(status.label)} · ${esc(status.name)}</option>`).join('');
+  $('taskParent').innerHTML='<option value="">— корневая задача —</option>'+state.tasks.filter(item=>item.id!==id).map(item=>`<option value="${item.id}">${'· '.repeat(Math.max(0,item.depth-1))}#${item.id} ${esc(item.title)}</option>`).join('');
+  $('taskTitle').value=task?.title||'';
+  $('taskDesc').value=task?.description||'';
+  $('taskStatus').value=task?.status||'todo';
+  $('taskParent').value=task?.parent_id??parentId??'';
+  $('taskPriority').value=task?.priority||'medium';
+  $('taskProgress').value=task?.progress||0;
+  $('taskProgress').disabled=Boolean(task?.child_count);
+  $('progressHint').textContent=task?.child_count?'Вычисляется как среднее непосредственных подзадач.':'Можно задать от 0 до 100.';
+  $('taskDue').value=task?.due_date||'';
+  $('taskLabels').value=(task?.labels||[]).join(', ');
+  $('depthHint').textContent=`Доступно не более ${state.max_depth} уровней; корень — уровень 1.`;
+  $('taskDialog').showModal();
+}
+async function saveTask(event){
+  event.preventDefault();
+  const id=$('taskId').value;
+  const payload={project:state.project.slug,title:$('taskTitle').value,description:$('taskDesc').value,status:$('taskStatus').value,parent_id:$('taskParent').value||null,priority:$('taskPriority').value,due_date:$('taskDue').value||null,labels:$('taskLabels').value};
+  if(!$('taskProgress').disabled)payload.progress=Number($('taskProgress').value);
+  try{
+    await api(id?`/api/tasks/${id}`:'/api/tasks',{method:id?'PATCH':'POST',body:JSON.stringify(payload)});
+    $('taskDialog').close();
+    await load(state.project.slug);
+    toast(id?'Задача сохранена':'Задача создана');
+  }catch(error){toast(error.message,true)}
+}
+async function moveTask(id,delta){
+  const task=state.tasks.find(item=>item.id===id);
+  const index=state.statuses.findIndex(status=>status.name===task.status);
+  const target=state.statuses[index+delta];
+  if(!target)return;
+  try{
+    await api(`/api/tasks/${id}`,{method:'PATCH',body:JSON.stringify({status:target.name})});
+    await load(state.project.slug);
+  }catch(error){toast(error.message,true)}
+}
+async function doneTask(id){
+  try{await api(`/api/tasks/${id}/done`,{method:'POST',body:'{}'});await load(state.project.slug)}
+  catch(error){toast(error.message,true)}
+}
+async function reorderTask(id,direction){
+  try{await api(`/api/tasks/${id}/reorder`,{method:'POST',body:JSON.stringify({direction})});await load(state.project.slug)}
+  catch(error){toast(error.message,true)}
+}
+async function removeTask(id){
+  const task=state.tasks.find(item=>item.id===id);
+  if(!confirm(`Удалить задачу #${id} «${task.title}»${task.child_count?' и всё её поддерево':''}? Это необратимо.`))return;
+  try{await api(`/api/tasks/${id}?force=true`,{method:'DELETE'});await load(state.project.slug);toast('Задача удалена')}
+  catch(error){toast(error.message,true)}
+}
+async function removeProject(){
+  if(!confirm(`Удалить проект «${state.project.name}» вместе со всеми задачами? Это необратимо.`))return;
+  const slug=state.project.slug;
+  try{
+    await api(`/api/projects/${encodeURIComponent(slug)}?force=true`,{method:'DELETE'});
+    favorites=favorites.filter(item=>item!==slug);
+    saveFavorites();
+    try{localStorage.removeItem('unagi-project')}catch{}
+    currentView='overview';
+    await load();
+    toast('Проект удалён');
+  }catch(error){toast(error.message,true)}
+}
+
+$('projectPickerBtn').addEventListener('click',()=>toggleProjectMenu());
+$('projectSearch').addEventListener('input',event=>renderProjectList(event.target.value));
+$('newProjectBtn').addEventListener('click',()=>openProject());
+$('themeBtn').addEventListener('click',toggleTheme);
+$('overviewViewBtn').addEventListener('click',()=>setView('overview'));
+$('boardViewBtn').addEventListener('click',()=>setView('board'));
+$('treeViewBtn').addEventListener('click',()=>setView('tree'));
+$('projectForm').addEventListener('submit',saveProject);
+$('taskForm').addEventListener('submit',saveTask);
+document.querySelectorAll('[data-close]').forEach(button=>button.addEventListener('click',()=>$(button.dataset.close).close()));
+document.addEventListener('click',event=>{if(!$('projectPicker').contains(event.target))toggleProjectMenu(false)});
+document.addEventListener('keydown',event=>{if(event.key==='Escape')toggleProjectMenu(false)});
+let initialProject='';
+try{initialProject=localStorage.getItem('unagi-project')||''}catch{}
+load(initialProject);
+</script>
+</body>
+</html>
