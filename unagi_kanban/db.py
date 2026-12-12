@@ -61,6 +61,37 @@ CREATE TABLE IF NOT EXISTS task_labels (
 
 CREATE INDEX IF NOT EXISTS idx_tasks_project_status ON tasks (project_id, status_id);
 CREATE INDEX IF NOT EXISTS idx_tasks_due ON tasks (due_date);
+
+CREATE TABLE IF NOT EXISTS project_flow (
+    project_id INTEGER PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+    status TEXT NOT NULL DEFAULT 'stopped',
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS checkpoints (
+    id INTEGER PRIMARY KEY,
+    project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    owner TEXT NOT NULL DEFAULT '',
+    effort REAL NOT NULL DEFAULT 0,
+    crossed INTEGER NOT NULL DEFAULT 0,
+    position   INTEGER NOT NULL,
+    x          REAL NOT NULL DEFAULT 500,
+    y          REAL NOT NULL DEFAULT 225,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS checkpoint_links (
+    from_id INTEGER NOT NULL REFERENCES checkpoints(id) ON DELETE CASCADE,
+    to_id   INTEGER NOT NULL REFERENCES checkpoints(id) ON DELETE CASCADE,
+    PRIMARY KEY (from_id, to_id),
+    CHECK (from_id <> to_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_checkpoints_project_position ON checkpoints (project_id, position);
+CREATE INDEX IF NOT EXISTS idx_checkpoint_links_to ON checkpoint_links (to_id);
 """
 
 DEFAULT_HOME = Path.home() / ".local" / "share" / "kanban"
@@ -91,6 +122,31 @@ def _migrate(conn: sqlite3.Connection) -> None:
             "REFERENCES tasks(id) ON DELETE CASCADE"
         )
     conn.execute("CREATE INDEX IF NOT EXISTS idx_tasks_parent ON tasks (parent_id)")
+
+    checkpoint_columns = {row["name"] for row in conn.execute("PRAGMA table_info(checkpoints)")}
+    migrate_map_coordinates = "x" not in checkpoint_columns or "y" not in checkpoint_columns
+    if "x" not in checkpoint_columns:
+        conn.execute("ALTER TABLE checkpoints ADD COLUMN x REAL NOT NULL DEFAULT 500")
+    if "y" not in checkpoint_columns:
+        conn.execute("ALTER TABLE checkpoints ADD COLUMN y REAL NOT NULL DEFAULT 225")
+    if migrate_map_coordinates:
+        for project in conn.execute("SELECT DISTINCT project_id FROM checkpoints"):
+            points = conn.execute(
+                "SELECT id,position FROM checkpoints WHERE project_id=? ORDER BY position,id",
+                (project["project_id"],),
+            ).fetchall()
+            for index, point in enumerate(points):
+                conn.execute(
+                    "UPDATE checkpoints SET x=?,y=? WHERE id=?",
+                    (130 + (index % 4) * 245, 75 + ((index // 4) % 3) * 140, point["id"]),
+                )
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS checkpoint_links ("
+        "from_id INTEGER NOT NULL REFERENCES checkpoints(id) ON DELETE CASCADE,"
+        "to_id INTEGER NOT NULL REFERENCES checkpoints(id) ON DELETE CASCADE,"
+        "PRIMARY KEY (from_id,to_id), CHECK (from_id <> to_id))"
+    )
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_checkpoint_links_to ON checkpoint_links (to_id)")
 
 
 def init_db(db_path) -> None:

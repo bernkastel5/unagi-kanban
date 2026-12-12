@@ -53,6 +53,57 @@ class RepoTest(unittest.TestCase):
         names = [s.name for s in repo.list_statuses(self.db, p.slug)]
         self.assertEqual(names, ["todo", "in_progress", "review", "done"])
 
+    def test_project_flow_and_checkpoints(self):
+        project = repo.create_project(self.db, "Flow", slug="flow")
+        initial = repo.list_flow(self.db)[0]
+        self.assertEqual(initial["status"], "stopped")
+        self.assertEqual(initial["checkpoints"], [])
+
+        self.assertEqual(repo.set_flow_status(self.db, project.slug, "running")["status"], "running")
+        with self.assertRaises(KanbanError):
+            repo.set_flow_status(self.db, project.slug, "green")
+
+        point = repo.create_checkpoint(
+            self.db, project.slug, "API доступ", "Нужен токен", "Backend", 2.5
+        )
+        self.assertEqual(point.project_slug, "flow")
+        self.assertEqual(point.effort, 2.5)
+        self.assertEqual((point.x, point.y), (130.0, 75.0))
+        self.assertFalse(point.crossed)
+        updated = repo.update_checkpoint(
+            self.db, point.id, owner="Platform", effort=1.5, crossed=True, x=345, y=210
+        )
+        self.assertEqual(updated.owner, "Platform")
+        self.assertEqual((updated.x, updated.y), (345.0, 210.0))
+        self.assertTrue(updated.crossed)
+        second = repo.create_checkpoint(self.db, project.slug, "Проверить квоту")
+        link = repo.create_checkpoint_link(self.db, point.id, second.id)
+        self.assertEqual(link, {"from_id": point.id, "to_id": second.id})
+        self.assertEqual(repo.list_flow(self.db)[0]["links"], [link])
+        with self.assertRaises(KanbanError):
+            repo.create_checkpoint_link(self.db, second.id, point.id)  # цикл
+        with self.assertRaises(KanbanError):
+            repo.create_checkpoint_link(self.db, point.id, second.id)  # дубликат
+        with self.assertRaises(KanbanError):
+            repo.create_checkpoint_link(self.db, point.id, point.id)  # самоссылка
+        repo.delete_checkpoint_link(self.db, point.id, second.id)
+        listed = repo.list_flow(self.db)[0]["checkpoints"][0]
+        self.assertEqual(listed["id"], point.id)
+        self.assertTrue(listed["crossed"])
+        with self.assertRaises(KanbanError):
+            repo.create_checkpoint(self.db, project.slug, "", effort=-1)
+        with self.assertRaises(KanbanError):
+            repo.update_checkpoint(self.db, point.id, effort=-1)
+        with self.assertRaises(KanbanError):
+            repo.update_checkpoint(self.db, point.id, x=1001)
+        other = repo.create_project(self.db, "Другой поток")
+        other_point = repo.create_checkpoint(self.db, other.slug, "Чужой узел")
+        with self.assertRaises(KanbanError):
+            repo.create_checkpoint_link(self.db, point.id, other_point.id)
+        repo.delete_checkpoint(self.db, point.id)
+        repo.delete_checkpoint(self.db, second.id)
+        self.assertEqual(repo.list_flow(self.db)[0]["checkpoints"], [])
+
     def test_status_crud(self):
         p = repo.create_project(self.db, "P")
         st = repo.add_status(self.db, p.slug, "deploy", label="Деплой")
@@ -135,9 +186,13 @@ class RepoTest(unittest.TestCase):
     def test_delete_project_cascades(self):
         p = repo.create_project(self.db, "P")
         t = repo.create_task(self.db, p.slug, "T", labels=["x"])
+        checkpoint = repo.create_checkpoint(self.db, p.slug, "Blocker")
         repo.delete_project(self.db, p.slug, force=True)
         with self.assertRaises(KanbanError):
             repo.get_task(self.db, t.id)
+        self.assertEqual(repo.list_flow(self.db), [])
+        with self.assertRaises(KanbanError):
+            repo.update_checkpoint(self.db, checkpoint.id, crossed=True)
 
     def test_stats(self):
         p = repo.create_project(self.db, "P")
@@ -235,6 +290,26 @@ class RepoTest(unittest.TestCase):
         connection.close()
         self.assertIn("parent_id", columns)
         self.assertIn("idx_tasks_parent", indexes)
+
+    def test_legacy_checkpoint_rows_get_map_coordinates(self):
+        legacy = str(Path(self._tmp.name) / "legacy-flow.db")
+        schema = db.SCHEMA.replace("    x          REAL NOT NULL DEFAULT 500,\n", "")
+        schema = schema.replace("    y          REAL NOT NULL DEFAULT 225,\n", "")
+        connection = sqlite3.connect(legacy)
+        connection.executescript(schema)
+        connection.execute(
+            "INSERT INTO projects(slug,name,description,created_at) VALUES('old','Old project','','2026-01-01')"
+        )
+        connection.execute(
+            "INSERT INTO checkpoints(project_id,title,position,created_at,updated_at) "
+            "VALUES(1,'Old point',0,'2026-01-01','2026-01-01')"
+        )
+        connection.commit()
+        connection.close()
+
+        db.init_db(legacy)
+        checkpoint = repo.list_flow(legacy)[0]["checkpoints"][0]
+        self.assertEqual((checkpoint["x"], checkpoint["y"]), (130.0, 75.0))
 
 
 if __name__ == "__main__":

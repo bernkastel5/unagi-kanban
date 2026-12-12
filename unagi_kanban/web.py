@@ -5,6 +5,7 @@
 """
 
 import json
+import socket
 import threading
 import webbrowser
 from dataclasses import asdict
@@ -17,19 +18,26 @@ from .repo import (
     MAX_TASK_DEPTH,
     KanbanError,
     add_status,
+    create_checkpoint,
+    create_checkpoint_link,
     create_project,
     create_task,
+    delete_checkpoint,
+    delete_checkpoint_link,
     delete_project,
     delete_task,
     get_project,
     get_task,
     list_projects,
+    list_flow,
     list_statuses,
     list_tasks,
     mark_done,
     rename_status,
     reorder_task,
+    set_flow_status,
     stats,
+    update_checkpoint,
     update_project,
     update_task,
 )
@@ -62,7 +70,7 @@ def _state(db_path, project_slug: str | None = None) -> dict:
     if not projects:
         return {
             "projects": [], "project": None, "statuses": [], "tasks": [],
-            "overview": [], "max_depth": MAX_TASK_DEPTH,
+            "overview": [], "flow": [], "max_depth": MAX_TASK_DEPTH,
         }
     project = get_project(db_path, project_slug) if project_slug else projects[0]
     return {
@@ -71,6 +79,7 @@ def _state(db_path, project_slug: str | None = None) -> dict:
         "statuses": [asdict(item) for item in list_statuses(db_path, project.slug)],
         "tasks": [asdict(item) for item in list_tasks(db_path, project_slug=project.slug)],
         "overview": stats(db_path),
+        "flow": list_flow(db_path),
         "max_depth": MAX_TASK_DEPTH,
     }
 
@@ -161,6 +170,26 @@ def _handler_class(db_path):
                     )
                     self._ok(asdict(status), 201)
                     return
+                if parts == ["api", "flow", "status"]:
+                    self._ok(set_flow_status(
+                        db_path, data.get("project", ""), data.get("status", "")
+                    ))
+                    return
+                if parts == ["api", "checkpoints"]:
+                    checkpoint = create_checkpoint(
+                        db_path, data.get("project", ""), data.get("title", ""),
+                        description=data.get("description", ""),
+                        owner=data.get("owner", ""), effort=data.get("effort", 0),
+                        x=data.get("x"), y=data.get("y"),
+                    )
+                    self._ok(asdict(checkpoint), 201)
+                    return
+                if parts == ["api", "checkpoint-links"]:
+                    link = create_checkpoint_link(
+                        db_path, int(data.get("from_id", 0)), int(data.get("to_id", 0))
+                    )
+                    self._ok(link, 201)
+                    return
                 if parts == ["api", "tasks"]:
                     task = create_task(
                         db_path,
@@ -206,6 +235,23 @@ def _handler_class(db_path):
                     )
                     self._ok(asdict(project))
                     return
+                if len(parts) == 3 and parts[:2] == ["api", "checkpoints"]:
+                    checkpoint_id = int(parts[2])
+                    crossed = data.get("crossed") if "crossed" in data else None
+                    if crossed is not None and not isinstance(crossed, bool):
+                        raise KanbanError("Поле crossed должно быть true или false")
+                    checkpoint = update_checkpoint(
+                        db_path, checkpoint_id,
+                        title=data.get("title") if "title" in data else None,
+                        description=data.get("description") if "description" in data else None,
+                        owner=data.get("owner") if "owner" in data else None,
+                        effort=data.get("effort") if "effort" in data else None,
+                        crossed=crossed,
+                        x=data.get("x") if "x" in data else None,
+                        y=data.get("y") if "y" in data else None,
+                    )
+                    self._ok(asdict(checkpoint))
+                    return
                 if len(parts) == 3 and parts[:2] == ["api", "statuses"]:
                     status = rename_status(
                         db_path, data.get("project", ""), parts[2], data.get("label", "")
@@ -247,7 +293,14 @@ def _handler_class(db_path):
             try:
                 parsed = urlparse(self.path)
                 parts = self._parts(parsed)
-                force = parse_qs(parsed.query).get("force", [""])[0].lower() == "true"
+                query = parse_qs(parsed.query)
+                if parts == ["api", "checkpoint-links"]:
+                    from_id = int(query.get("from_id", [""])[0])
+                    to_id = int(query.get("to_id", [""])[0])
+                    delete_checkpoint_link(db_path, from_id, to_id)
+                    self._ok({"from_id": from_id, "to_id": to_id})
+                    return
+                force = query.get("force", [""])[0].lower() == "true"
                 if not force:
                     raise KanbanError("Необратимая операция требует параметр ?force=true")
                 if len(parts) == 3 and parts[:2] == ["api", "projects"]:
@@ -258,6 +311,11 @@ def _handler_class(db_path):
                     task_id = int(parts[2])
                     delete_task(db_path, task_id)
                     self._ok({"id": task_id})
+                    return
+                if len(parts) == 3 and parts[:2] == ["api", "checkpoints"]:
+                    checkpoint_id = int(parts[2])
+                    delete_checkpoint(db_path, checkpoint_id)
+                    self._ok({"id": checkpoint_id})
                     return
                 self._error(KanbanError("Адрес не найден"), 404)
             except (KanbanError, ValueError) as error:
@@ -277,6 +335,19 @@ def make_server(db_path, host: str = "127.0.0.1", port: int = 8765) -> Threading
     return server
 
 
+def _lan_address() -> str | None:
+    """Определяет основной IPv4 адрес без отправки данных в сеть."""
+    probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        probe.connect(("192.0.2.1", 80))  # TEST-NET-1: только выбор маршрута, UDP-пакет не отправляется
+        address = probe.getsockname()[0]
+        return address if address and not address.startswith("127.") else None
+    except OSError:
+        return None
+    finally:
+        probe.close()
+
+
 def serve(db_path, host: str = "127.0.0.1", port: int = 8765, open_browser: bool = True) -> None:
     """Запускает GUI до Ctrl+C."""
     try:
@@ -288,7 +359,10 @@ def serve(db_path, host: str = "127.0.0.1", port: int = 8765, open_browser: bool
     url = f"http://{browser_host}:{actual_port}/"
     print(f"unagi-kanban GUI: {url}")
     if host not in ("127.0.0.1", "localhost", "::1"):
-        print("Внимание: сервер доступен по сети и не имеет аутентификации.")
+        lan_address = _lan_address() if host in ("0.0.0.0", "::") else host
+        if lan_address:
+            print(f"Прямое подключение с другого устройства в сети: http://{lan_address}:{actual_port}/")
+        print("Внимание: сервер доступен по сети и не имеет аутентификации; используйте только доверенную сеть.")
     if open_browser:
         threading.Timer(0.2, lambda: webbrowser.open(url)).start()
     try:

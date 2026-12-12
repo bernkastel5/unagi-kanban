@@ -32,12 +32,17 @@ from .repo import (
     KanbanError,
     add_status,
     board_data,
+    create_checkpoint,
+    create_checkpoint_link,
     create_project,
     create_task,
+    delete_checkpoint,
+    delete_checkpoint_link,
     delete_project,
     delete_task,
     get_project,
     get_task,
+    list_flow,
     list_projects,
     list_statuses,
     list_tasks,
@@ -45,9 +50,11 @@ from .repo import (
     move_task,
     rename_status,
     reorder_task,
+    set_flow_status,
     set_task_parent,
     stats,
     task_tree_data,
+    update_checkpoint,
     update_task,
 )
 
@@ -140,6 +147,15 @@ unagi-kanban — локальная kanban-система v{ver}
   labels ls [-p <project>]   показать метки
   board [-p <project>]       канбан-доска в терминале
   stats                      сводка по всем проектам
+  flow ls [-p <project>]     состояние проектов и контрольные точки
+  flow status -p <project> running|waiting|stopped
+      running — идёт; waiting — ждёт внешнего; stopped — можно ускорить ресурсами.
+  flow point-add -p <project> "Название" [--desc "Контекст"] [--owner "Роль"] [--effort 2]
+  flow point-edit <id> [--title ...] [--desc ...] [--owner ...] [--effort ...] [--x ...] [--y ...]
+  flow point-cross <id> / flow point-reopen <id>
+  flow point-link <from-id> <to-id> / flow point-unlink <from-id> <to-id>
+  flow point-rm <id> --force
+      Контрольные точки — узлы, на которых проект может остановиться.
   agent-prompt [-p <project>]
       Напечатать единый готовый текст для копирования агенту. Если указан
       проект, его точный slug уже будет встроен в инструкцию.
@@ -180,11 +196,23 @@ ID задачи в unagi-kanban — только положительное де
 `kanban tasks parent <целый-id> --clear`
 `kanban tasks reorder <целый-id> up|down|top|bottom`
 
-3. Удалить — только по прямой просьбе пользователя:
+3. Состояние проекта и узлы возможной остановки:
+`kanban flow status -p <project> running|waiting|stopped`
+`kanban flow point-add -p <project> "Название точки" [--desc "Контекст"] [--owner "Роль или владелец"] [--effort 0..10000]`
+`kanban flow point-edit <целый-id> [--title "Название"] [--desc "Контекст"] [--owner "Роль"] [--effort 0..10000] [--x 0..1000] [--y 0..450]`
+`kanban flow point-cross <целый-id>`
+`kanban flow point-reopen <целый-id>`
+`kanban flow point-link <from-id> <to-id>` — направленная связь, без циклов.
+`kanban flow point-unlink <from-id> <to-id>` — снять связь.
+`kanban flow ls [-p <project>]` — чтение; не является командой изменения.
+Состояния строго: running = процесс идёт, waiting = ожидание внешнего, stopped = не идёт, но может стартовать при выделении ресурсов.
+
+4. Удалить — только по прямой просьбе пользователя:
 `kanban tasks rm <целый-id> --force`
+`kanban flow point-rm <целый-id> --force`
 
 Если изменений несколько, соедини полные команды буквальными символами `&&`:
-`kanban tasks done 7 && kanban tasks start 8`
+`kanban tasks done 7 && kanban flow point-cross 12`
 
 ЖЁСТКИЕ ЗАПРЕТЫ
 - НИКОГДА не используй `kanban tasks update`, `kanban task update`, `kanban tasks set` или любые другие формы вне закрытой грамматики.
@@ -193,20 +221,23 @@ ID задачи в unagi-kanban — только положительное де
 - НИКОГДА не придумывай имя статуса и не переводи видимую подпись обратно в machine-name. Используй только точные статусы из контекста. Например, стандартный статус ревью — `review`, а не `in-review`.
 - НИКОГДА не помещай в bash-блок `<id>`, `<project>`, `<status>` или другие незаменённые шаблоны.
 - НИКОГДА не кодируй shell-оператор как HTML: пиши `&&`, не `&amp;&amp;`.
-- Команда чтения `kanban --json tasks -p <project>` синтаксически допустима, но она НЕ изменяет Kanban и потому НЕ может быть итоговой «Командой для обновления Kanban» после выполненного шага.
+- Команды чтения `kanban --json tasks -p <project>` и `kanban --json flow ls -p <project>` синтаксически допустимы, но НЕ изменяют Kanban и потому НЕ могут быть итоговой «Командой для обновления Kanban» после выполненного шага.
 
 КАК ВЫБРАТЬ КОМАНДУ
 - Работа ещё не записана в Kanban → создай задачу через `tasks add`; если шаг уже завершён, укажи `-s done --progress 100`.
 - Задача существует и её настоящий целочисленный ID известен → используй подходящую команду изменения.
 - Задача существует, но ID неизвестен → не угадывай. До итогового обновления попроси пользователя выполнить `kanban --json tasks -p <project>` и прислать результат.
+- Точка возможной остановки ещё не заведена → `flow point-add`; изменить её известные поля → `flow point-edit`; пройденный узел отмечай `flow point-cross`, отмену отметки — `flow point-reopen`.
+- Перед изменением точки с неизвестным ID попроси `kanban --json flow ls -p <project>`; не угадывай ID.
+- Выбирай `running`, только если процесс идёт; `waiting`, если он остановлен внешней зависимостью; `stopped`, если он не идёт, но дополнительные людские мощности способны его запустить.
 - Для нового дочернего шага используй `tasks add ... --parent <известный-целый-id>`; максимальная глубина — {max_depth} уровней, корень считается уровнем 1.
 - У задачи с подзадачами прогресс вычисляется автоматически как среднее непосредственных детей: не применяй к ней `tasks progress`, обновляй листья.
 - Статусы родителя и детей независимы.
 
 САМОПРОВЕРКА ПЕРЕД ОТВЕТОМ
-1. Каждая команда начинается с `kanban tasks` и совпадает с одной разрешённой формой.
+1. Каждая команда начинается с `kanban tasks` или `kanban flow` и совпадает с одной разрешённой формой.
 2. Все ID — известные положительные целые числа, не UUID.
-3. Все статусы буквально входят в список статусов из контекста.
+3. Task-statuses буквально входят в список статусов проекта; flow-state — только running, waiting или stopped.
 4. В строке нет `tasks update`, `--status`, шаблонов `<...>` и HTML-сущностей.
 5. Свободный текст с пробелами заключён в кавычки.
 6. Строку можно вставить в терминал без исправлений.
@@ -224,7 +255,9 @@ MUTATING = {
     "tasks add", "tasks move", "tasks done", "tasks start", "tasks progress",
     "tasks title", "tasks desc", "tasks due", "tasks priority", "tasks labels",
     "tasks parent", "tasks rm", "tasks reorder", "projects new", "projects rm",
-    "statuses add", "statuses rename",
+    "statuses add", "statuses rename", "flow status", "flow point-add",
+    "flow point-edit", "flow point-cross", "flow point-reopen", "flow point-link",
+    "flow point-unlink", "flow point-rm",
 }
 
 
@@ -494,6 +527,92 @@ def h_stats(args, dbp, c: Color) -> Result:
     return Result(render_stats(data, c), data)
 
 
+def h_flow_ls(args, dbp, c: Color) -> Result:
+    projects = list_flow(dbp)
+    project_filter = getattr(args, "project", None)
+    if project_filter:
+        projects = [item for item in projects if item["slug"] == project_filter]
+        if not projects:
+            raise KanbanError(f"Проект {project_filter!r} не найден")
+    labels = {"running": "идёт", "waiting": "ждёт внешнее", "stopped": "нужны мощности"}
+    lines = []
+    for project in projects:
+        lines.append(f"{project['name']} ({project['slug']}): {labels[project['status']]}")
+        for point in project["checkpoints"]:
+            crossed = "✓" if point["crossed"] else "○"
+            owner = f" · нужен: {point['owner']}" if point["owner"] else ""
+            effort = f" · {point['effort']:g} чел.-дн." if point["effort"] else ""
+            lines.append(f"  {crossed} #{point['id']} {point['title']}{owner}{effort}")
+            if point["description"]:
+                lines.append(f"      {point['description']}")
+    return Result("\n".join(lines) + ("\n" if lines else "Проектов нет.\n"), projects)
+
+
+def h_flow_status(args, dbp, c: Color) -> Result:
+    project = _require_project_arg(args)
+    result = set_flow_status(dbp, project, args.status)
+    snippet = f"kanban flow status -p {_q(project)} {args.status}"
+    return Result(f"Состояние проекта {project}: {args.status}.\n", result, True, snippet)
+
+
+def h_flow_point_add(args, dbp, c: Color) -> Result:
+    project = _require_project_arg(args)
+    point = create_checkpoint(dbp, project, args.title, args.desc or "", args.owner or "", args.effort or 0)
+    snippet = f"kanban flow point-add -p {_q(project)} {_q(point.title)}"
+    if point.description: snippet += f" --desc {_q(point.description)}"
+    if point.owner: snippet += f" --owner {_q(point.owner)}"
+    if point.effort: snippet += f" --effort {point.effort:g}"
+    return Result(f"Точка #{point.id} добавлена в {project}: {point.title}.\n", asdict(point), True, snippet)
+
+
+def h_flow_point_edit(args, dbp, c: Color) -> Result:
+    if all(getattr(args, key) is None for key in ("title", "desc", "owner", "effort", "x", "y")):
+        raise KanbanError("Укажите хотя бы одно поле для изменения")
+    point = update_checkpoint(
+        dbp, args.point_id, title=args.title, description=args.desc, owner=args.owner,
+        effort=args.effort, x=args.x, y=args.y,
+    )
+    parts = []
+    if args.title is not None: parts.append(f"--title {_q(point.title)}")
+    if args.desc is not None: parts.append(f"--desc {_q(point.description)}")
+    if args.owner is not None: parts.append(f"--owner {_q(point.owner)}")
+    if args.effort is not None: parts.append(f"--effort {point.effort:g}")
+    if args.x is not None: parts.append(f"--x {point.x:g}")
+    if args.y is not None: parts.append(f"--y {point.y:g}")
+    snippet = f"kanban flow point-edit {point.id} " + " ".join(parts)
+    return Result(f"Точка #{point.id} обновлена.\n", asdict(point), True, snippet)
+
+
+def h_flow_point_cross(args, dbp, c: Color) -> Result:
+    point = update_checkpoint(dbp, args.point_id, crossed=args.crossed)
+    action = "пройдена" if args.crossed else "снова открыта"
+    verb = "point-cross" if args.crossed else "point-reopen"
+    return Result(f"Точка #{point.id} {action}.\n", asdict(point), True,
+                  f"kanban flow {verb} {point.id}")
+
+
+def h_flow_point_link(args, dbp, c: Color) -> Result:
+    link = create_checkpoint_link(dbp, args.from_id, args.to_id)
+    snippet = f"kanban flow point-link {args.from_id} {args.to_id}"
+    return Result(f"Связь #{args.from_id} → #{args.to_id} создана.\n", link, True, snippet)
+
+
+def h_flow_point_unlink(args, dbp, c: Color) -> Result:
+    delete_checkpoint_link(dbp, args.from_id, args.to_id)
+    snippet = f"kanban flow point-unlink {args.from_id} {args.to_id}"
+    return Result(f"Связь #{args.from_id} → #{args.to_id} удалена.\n", {
+        "from_id": args.from_id, "to_id": args.to_id,
+    }, True, snippet)
+
+
+def h_flow_point_rm(args, dbp, c: Color) -> Result:
+    if not args.force:
+        raise KanbanError("Удаление требует флаг --force")
+    delete_checkpoint(dbp, args.point_id)
+    return Result(f"Точка #{args.point_id} удалена.\n", {"id": args.point_id}, True,
+                  f"kanban flow point-rm {args.point_id} --force")
+
+
 def h_agent_prompt(args, dbp, c: Color) -> Result:
     if args.project:
         project = get_project(dbp, args.project)
@@ -670,6 +789,43 @@ def build_parser() -> argparse.ArgumentParser:
     b.add_argument("-p", "--project")
     b.set_defaults(handler=h_board)
     sub.add_parser("stats", help="сводка").set_defaults(handler=h_stats)
+
+    flow = sub.add_parser("flow", help="состояние проектов и блокирующие точки")
+    flow_actions = flow.add_subparsers(dest="action")
+    _add_leaf(flow_actions, "ls", h_flow_ls).add_argument("-p", "--project")
+    sp = _add_leaf(flow_actions, "status", h_flow_status)
+    sp.add_argument("-p", "--project", required=True)
+    sp.add_argument("status", choices=["running", "waiting", "stopped"])
+    sp = _add_leaf(flow_actions, "point-add", h_flow_point_add)
+    sp.add_argument("-p", "--project", required=True)
+    sp.add_argument("title")
+    sp.add_argument("--desc")
+    sp.add_argument("--owner")
+    sp.add_argument("--effort", type=float, default=0)
+    sp = _add_leaf(flow_actions, "point-edit", h_flow_point_edit)
+    sp.add_argument("point_id", type=int)
+    sp.add_argument("--title")
+    sp.add_argument("--desc")
+    sp.add_argument("--owner")
+    sp.add_argument("--effort", type=float)
+    sp.add_argument("--x", type=float, help="координата X карты, 0..1000")
+    sp.add_argument("--y", type=float, help="координата Y карты, 0..450")
+    sp = _add_leaf(flow_actions, "point-cross", h_flow_point_cross)
+    sp.add_argument("point_id", type=int)
+    sp.set_defaults(crossed=True)
+    sp = _add_leaf(flow_actions, "point-reopen", h_flow_point_cross)
+    sp.add_argument("point_id", type=int)
+    sp.set_defaults(crossed=False)
+    sp = _add_leaf(flow_actions, "point-link", h_flow_point_link)
+    sp.add_argument("from_id", type=int)
+    sp.add_argument("to_id", type=int)
+    sp = _add_leaf(flow_actions, "point-unlink", h_flow_point_unlink)
+    sp.add_argument("from_id", type=int)
+    sp.add_argument("to_id", type=int)
+    sp = _add_leaf(flow_actions, "point-rm", h_flow_point_rm)
+    sp.add_argument("point_id", type=int)
+    sp.add_argument("--force", action="store_true")
+    flow.set_defaults(handler=h_flow_ls)
 
     ap = sub.add_parser("agent-prompt", help="готовая инструкция для агента")
     ap.add_argument("-p", "--project", help="проект, slug которого встроить в инструкцию")
