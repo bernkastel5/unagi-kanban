@@ -53,6 +53,37 @@ class RepoTest(unittest.TestCase):
         names = [s.name for s in repo.list_statuses(self.db, p.slug)]
         self.assertEqual(names, ["todo", "in_progress", "review", "done"])
 
+    def test_project_flow_and_checkpoints(self):
+        project = repo.create_project(self.db, "Flow", slug="flow")
+        initial = repo.list_flow(self.db)[0]
+        self.assertEqual(initial["status"], "stopped")
+        self.assertEqual(initial["checkpoints"], [])
+
+        self.assertEqual(repo.set_flow_status(self.db, project.slug, "running")["status"], "running")
+        with self.assertRaises(KanbanError):
+            repo.set_flow_status(self.db, project.slug, "green")
+
+        point = repo.create_checkpoint(
+            self.db, project.slug, "API доступ", "Нужен токен", "Backend", 2.5
+        )
+        self.assertEqual(point.project_slug, "flow")
+        self.assertEqual(point.effort, 2.5)
+        self.assertFalse(point.crossed)
+        updated = repo.update_checkpoint(
+            self.db, point.id, owner="Platform", effort=1.5, crossed=True
+        )
+        self.assertEqual(updated.owner, "Platform")
+        self.assertTrue(updated.crossed)
+        listed = repo.list_flow(self.db)[0]["checkpoints"][0]
+        self.assertEqual(listed["id"], point.id)
+        self.assertTrue(listed["crossed"])
+        with self.assertRaises(KanbanError):
+            repo.create_checkpoint(self.db, project.slug, "", effort=-1)
+        with self.assertRaises(KanbanError):
+            repo.update_checkpoint(self.db, point.id, effort=-1)
+        repo.delete_checkpoint(self.db, point.id)
+        self.assertEqual(repo.list_flow(self.db)[0]["checkpoints"], [])
+
     def test_status_crud(self):
         p = repo.create_project(self.db, "P")
         st = repo.add_status(self.db, p.slug, "deploy", label="Деплой")
@@ -135,9 +166,13 @@ class RepoTest(unittest.TestCase):
     def test_delete_project_cascades(self):
         p = repo.create_project(self.db, "P")
         t = repo.create_task(self.db, p.slug, "T", labels=["x"])
+        checkpoint = repo.create_checkpoint(self.db, p.slug, "Blocker")
         repo.delete_project(self.db, p.slug, force=True)
         with self.assertRaises(KanbanError):
             repo.get_task(self.db, t.id)
+        self.assertEqual(repo.list_flow(self.db), [])
+        with self.assertRaises(KanbanError):
+            repo.update_checkpoint(self.db, checkpoint.id, crossed=True)
 
     def test_stats(self):
         p = repo.create_project(self.db, "P")

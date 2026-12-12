@@ -61,6 +61,27 @@ CREATE TABLE IF NOT EXISTS task_labels (
 
 CREATE INDEX IF NOT EXISTS idx_tasks_project_status ON tasks (project_id, status_id);
 CREATE INDEX IF NOT EXISTS idx_tasks_due ON tasks (due_date);
+
+CREATE TABLE IF NOT EXISTS project_flow (
+    project_id INTEGER PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+    status TEXT NOT NULL DEFAULT 'stopped',
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS checkpoints (
+    id INTEGER PRIMARY KEY,
+    project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    owner TEXT NOT NULL DEFAULT '',
+    effort REAL NOT NULL DEFAULT 0,
+    crossed INTEGER NOT NULL DEFAULT 0,
+    position INTEGER NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_checkpoints_project_position ON checkpoints (project_id, position);
 """
 
 DEFAULT_HOME = Path.home() / ".local" / "share" / "kanban"

@@ -4,14 +4,15 @@
 
 A local-first kanban system for managing multiple projects from both the
 terminal and a browser GUI. Projects, columns, tasks, nested subtasks, labels,
-due dates, priorities, and progress are stored in a single SQLite database.
+due dates, priorities, progress, project health, and blocker checkpoints are
+stored in a single SQLite database.
 
 The application has two interfaces over the same data layer:
 
 - a CLI designed for both humans and AI agents;
 - a local browser GUI for complete manual interaction.
 
-Version 0.3.1 has no cloud server and no third-party Python runtime
+Version 0.4.0 has no cloud server and no third-party Python runtime
 dependencies. It requires Python 3.10 or newer. The user interface is in
 Russian; command and machine identifiers are in English.
 
@@ -25,6 +26,10 @@ Russian; command and machine identifiers are in English.
 - Terminal board, task tree, filters, search, and project statistics.
 - Browser GUI with light and dark themes.
 - Cross-project overview with active, completed, and overdue counts.
+- Project Flow panel with a red/amber/green state, ordered blocker checkpoints,
+  owner/role, effort estimate, and crossed status.
+- Responsive project frames with a user-adjustable one-to-four-column layout and fullscreen focus.
+- Direct same-LAN access for Android/desktop browsers with automatic five-second refresh (no cloud service).
 - Searchable project switcher and browser-local favorites.
 - Project editing from the GUI, including name, description, and slug.
 - Strict copy-paste command protocol for AI agents.
@@ -42,7 +47,7 @@ kanban --version
 Expected output:
 
 ```text
-unagi-kanban 0.3.1
+unagi-kanban 0.4.0
 ```
 
 Run without installation:
@@ -63,6 +68,39 @@ kanban gui
 
 The GUI opens at `http://127.0.0.1:8765/`. Stop it with `Ctrl+C` in the
 terminal.
+
+## Project Flow panel and Android on the same LAN
+
+Choose **Flow** in the GUI to see one frame per project. Set each project's
+state to running (green), waiting for an external dependency (amber), or
+stopped but resumable with more people (red). Add blocker checkpoints with a
+description, owner/needed role, and person-day estimate; mark them crossed as
+work moves forward. The `−` / `+` controls adjust one to four frames per row,
+and each frame can expand fullscreen.
+
+For direct desktop-to-Android access on a trusted local Wi-Fi network, run the
+SQLite host on the computer:
+
+```bash
+kanban gui --host 0.0.0.0 --port 8765 --no-browser
+```
+
+The CLI prints a LAN URL to open in the Android browser. Both devices connect
+directly to the same local HTTP node, with no cloud relay; open tabs refresh
+shared state every five seconds. The host is the single shared SQLite writer
+(shared-node, not offline multi-master replication). This unauthenticated,
+non-TLS mode is for trusted networks only and must not be exposed to the public
+internet. See [the full implementation and reproduction guide](docs/PROJECT_FLOW_PANEL.md)
+for the data model, agent API/CLI protocol, network limits, and tests.
+
+Agent-facing examples:
+
+```bash
+kanban flow status -p client-site waiting
+kanban flow point-add -p client-site "API credentials" --owner "Client PM" --effort 1.5
+kanban flow point-cross 4
+kanban --json flow ls -p client-site
+```
 
 ## Data location
 

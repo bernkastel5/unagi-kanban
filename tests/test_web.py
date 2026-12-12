@@ -53,6 +53,9 @@ class WebTest(unittest.TestCase):
         self.assertIn("grid-template-columns:repeat(3,96px)", page)
         self.assertIn('id="overviewViewBtn"', page)
         self.assertIn('id="projectSearch"', page)
+        self.assertIn('id="flowViewBtn"', page)
+        self.assertIn("flow-status", page)
+        self.assertIn("unagi-flow-columns", page)
         self.assertIn("unagi-favorites", page)
         self.assertNotIn("локальная доска</small>", page)
 
@@ -99,6 +102,41 @@ class WebTest(unittest.TestCase):
         self.assertEqual(status, 400)
         self.assertFalse(json.loads(body)["ok"])
         status, _, _ = self.request(f"/api/tasks/{root['id']}?force=true", "DELETE")
+        self.assertEqual(status, 200)
+
+    def test_flow_api_is_agent_readable_and_writable(self):
+        status, body, _ = self.request(
+            "/api/projects", "POST", {"name": "Flow API", "slug": "flow-api"}
+        )
+        self.assertEqual(status, 201)
+
+        status, body, _ = self.request(
+            "/api/flow/status", "POST", {"project": "flow-api", "status": "waiting"}
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(body)["data"]["status"], "waiting")
+
+        status, body, _ = self.request(
+            "/api/checkpoints", "POST",
+            {"project": "flow-api", "title": "Ключ API", "description": "Ждём клиента", "owner": "PM", "effort": 1.5},
+        )
+        self.assertEqual(status, 201, body)
+        point = json.loads(body)["data"]
+        self.assertFalse(point["crossed"])
+
+        status, body, _ = self.request(f"/api/checkpoints/{point['id']}", "PATCH", {"crossed": True})
+        self.assertEqual(status, 200, body)
+        self.assertTrue(json.loads(body)["data"]["crossed"])
+
+        _, body, _ = self.request("/api/state?project=flow-api")
+        state = json.loads(body)["data"]
+        flow = next(item for item in state["flow"] if item["slug"] == "flow-api")
+        self.assertEqual(flow["status"], "waiting")
+        self.assertTrue(flow["checkpoints"][0]["crossed"])
+
+        status, body, _ = self.request(f"/api/checkpoints/{point['id']}", "DELETE")
+        self.assertEqual(status, 400)
+        status, _, _ = self.request(f"/api/checkpoints/{point['id']}?force=true", "DELETE")
         self.assertEqual(status, 200)
 
     def test_project_edit_api(self):

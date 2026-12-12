@@ -69,6 +69,32 @@ class Task:
     labels: list[str] = field(default_factory=list)
 
 
+@dataclass
+class Checkpoint:
+    id: int
+    project_slug: str
+    title: str
+    description: str
+    owner: str
+    effort: float
+    crossed: bool
+    position: int
+    created_at: str
+    updated_at: str
+
+
+FLOW_STATES = ("running", "waiting", "stopped")
+
+
+def _checkpoint_from_row(row) -> Checkpoint:
+    return Checkpoint(
+        id=row["id"], project_slug=row["project_slug"], title=row["title"],
+        description=row["description"], owner=row["owner"],
+        effort=float(row["effort"]), crossed=bool(row["crossed"]),
+        position=row["position"], created_at=row["created_at"], updated_at=row["updated_at"],
+    )
+
+
 # --------------------------------------------------------------------------
 # Вспомогательное
 # --------------------------------------------------------------------------
@@ -288,6 +314,10 @@ def create_project(db_path, name: str, slug: str | None = None, description: str
             (slug, name, description.strip(), _now()),
         )
         project_id = cur.lastrowid
+        conn.execute(
+            "INSERT INTO project_flow (project_id, status, updated_at) VALUES (?, 'stopped', ?)",
+            (project_id, _now()),
+        )
         for pos, (sname, slabel) in enumerate(DEFAULT_STATUSES):
             conn.execute(
                 "INSERT INTO statuses (project_id, name, label, position) VALUES (?, ?, ?, ?)",
@@ -834,3 +864,131 @@ def stats(db_path) -> list[dict]:
             "avg_progress": avg_progress,
         })
     return result
+
+
+def set_flow_status(db_path, project_slug: str, status: str) -> dict:
+    """Устанавливает светофор проекта: running, waiting или stopped."""
+    if status not in FLOW_STATES:
+        raise KanbanError(f"Состояние проекта должно быть одним из: {', '.join(FLOW_STATES)}")
+    conn = db.connect(db_path)
+    try:
+        project = _require_project(conn, project_slug)
+        now = _now()
+        conn.execute(
+            "INSERT INTO project_flow(project_id,status,updated_at) VALUES(?,?,?) "
+            "ON CONFLICT(project_id) DO UPDATE SET status=excluded.status,updated_at=excluded.updated_at",
+            (project["id"], status, now),
+        )
+        conn.commit()
+        return {"project_slug": project["slug"], "status": status, "updated_at": now}
+    finally:
+        conn.close()
+
+
+def list_flow(db_path) -> list[dict]:
+    """Возвращает статус и последовательность контрольных точек всех проектов."""
+    conn = db.connect(db_path)
+    try:
+        projects = conn.execute(
+            "SELECT p.id,p.slug,p.name,p.description,COALESCE(f.status,'stopped') AS status, "
+            "COALESCE(f.updated_at,p.created_at) AS updated_at "
+            "FROM projects p LEFT JOIN project_flow f ON f.project_id=p.id ORDER BY p.name"
+        ).fetchall()
+        result = []
+        for project in projects:
+            rows = conn.execute(
+                "SELECT c.*,p.slug AS project_slug FROM checkpoints c "
+                "JOIN projects p ON p.id=c.project_id WHERE c.project_id=? "
+                "ORDER BY c.position,c.id", (project["id"],)
+            ).fetchall()
+            result.append({
+                "slug": project["slug"], "name": project["name"],
+                "description": project["description"], "status": project["status"],
+                "updated_at": project["updated_at"],
+                "checkpoints": [_checkpoint_from_row(row).__dict__ for row in rows],
+            })
+        return result
+    finally:
+        conn.close()
+
+
+def create_checkpoint(
+    db_path, project_slug: str, title: str, description: str = "",
+    owner: str = "", effort: float = 0,
+) -> Checkpoint:
+    if not isinstance(title, str) or not title.strip():
+        raise KanbanError("Название контрольной точки не может быть пустым")
+    try:
+        effort = float(effort)
+    except (TypeError, ValueError):
+        raise KanbanError("Оценка усилий должна быть неотрицательным числом человеко-дней")
+    if not 0 <= effort <= 10000:
+        raise KanbanError("Оценка усилий должна быть в диапазоне 0..10000 человеко-дней")
+    conn = db.connect(db_path)
+    try:
+        project = _require_project(conn, project_slug)
+        position = conn.execute(
+            "SELECT COALESCE(MAX(position),-1)+1 FROM checkpoints WHERE project_id=?",
+            (project["id"],),
+        ).fetchone()[0]
+        now = _now()
+        cur = conn.execute(
+            "INSERT INTO checkpoints(project_id,title,description,owner,effort,crossed,position,created_at,updated_at) "
+            "VALUES(?,?,?,?,?,0,?,?,?)",
+            (project["id"], title.strip(), str(description or "").strip(),
+             str(owner or "").strip(), effort, position, now, now),
+        )
+        conn.commit()
+        row = conn.execute(
+            "SELECT c.*,p.slug AS project_slug FROM checkpoints c JOIN projects p ON p.id=c.project_id WHERE c.id=?",
+            (cur.lastrowid,),
+        ).fetchone()
+        return _checkpoint_from_row(row)
+    finally:
+        conn.close()
+
+
+def update_checkpoint(
+    db_path, checkpoint_id: int, *, title=None, description=None, owner=None,
+    effort=None, crossed=None,
+) -> Checkpoint:
+    conn = db.connect(db_path)
+    try:
+        row = conn.execute("SELECT * FROM checkpoints WHERE id=?", (checkpoint_id,)).fetchone()
+        if row is None:
+            raise KanbanError(f"Контрольная точка #{checkpoint_id} не найдена")
+        new_title = row["title"] if title is None else str(title).strip()
+        if not new_title:
+            raise KanbanError("Название контрольной точки не может быть пустым")
+        new_effort = row["effort"] if effort is None else float(effort)
+        if not 0 <= new_effort <= 10000:
+            raise KanbanError("Оценка усилий должна быть в диапазоне 0..10000 человеко-дней")
+        new_crossed = row["crossed"] if crossed is None else int(bool(crossed))
+        conn.execute(
+            "UPDATE checkpoints SET title=?,description=?,owner=?,effort=?,crossed=?,updated_at=? WHERE id=?",
+            (new_title,
+             row["description"] if description is None else str(description).strip(),
+             row["owner"] if owner is None else str(owner).strip(),
+             new_effort, new_crossed, _now(), checkpoint_id),
+        )
+        conn.commit()
+        updated = conn.execute(
+            "SELECT c.*,p.slug AS project_slug FROM checkpoints c JOIN projects p ON p.id=c.project_id WHERE c.id=?",
+            (checkpoint_id,),
+        ).fetchone()
+        return _checkpoint_from_row(updated)
+    except (TypeError, ValueError):
+        raise KanbanError("Оценка усилий должна быть неотрицательным числом человеко-дней")
+    finally:
+        conn.close()
+
+
+def delete_checkpoint(db_path, checkpoint_id: int) -> None:
+    conn = db.connect(db_path)
+    try:
+        cur = conn.execute("DELETE FROM checkpoints WHERE id=?", (checkpoint_id,))
+        if cur.rowcount == 0:
+            raise KanbanError(f"Контрольная точка #{checkpoint_id} не найдена")
+        conn.commit()
+    finally:
+        conn.close()

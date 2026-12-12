@@ -58,6 +58,32 @@ class CliTest(unittest.TestCase):
         r = run_cli(self.db, "stats")
         self.assertIn("готово: 1 (100%)", r.stdout)
 
+    def test_flow_commands_and_agent_json(self):
+        run_cli(self.db, "projects", "new", "P")
+        r = run_cli(self.db, "flow", "status", "-p", "p", "waiting")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("команда для агента", r.stdout)
+
+        r = run_cli(self.db, "flow", "point-add", "-p", "p", "Нужен доступ",
+                    "--desc", "Ждём клиента", "--owner", "PM", "--effort", "2.5")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("Точка #1 добавлена", r.stdout)
+
+        r = run_cli(self.db, "--json", "flow", "ls", "-p", "p")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        payload = json.loads(r.stdout)
+        self.assertEqual(payload["data"][0]["status"], "waiting")
+        self.assertEqual(payload["data"][0]["checkpoints"][0]["owner"], "PM")
+
+        r = run_cli(self.db, "flow", "point-cross", "1")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        r = run_cli(self.db, "flow", "point-edit", "1", "--owner", "Tech lead")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        r = run_cli(self.db, "flow", "point-reopen", "1")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        r = run_cli(self.db, "flow", "point-rm", "1", "--force")
+        self.assertEqual(r.returncode, 0, r.stderr)
+
     def test_errors(self):
         r = run_cli(self.db, "tasks", "add", "X", "-p", "nope")
         self.assertEqual(r.returncode, 1)
@@ -162,7 +188,7 @@ class CliTest(unittest.TestCase):
         self.assertIn("НИКОГДА не используй `kanban tasks update`", r.stdout)
         self.assertIn("ID никогда не является UUID", r.stdout)
         self.assertIn("пиши `&&`, не `&amp;&amp;`", r.stdout)
-        self.assertIn("НЕ может быть итоговой", r.stdout)
+        self.assertIn("НЕ могут быть итоговой", r.stdout)
         self.assertIn("САМОПРОВЕРКА ПЕРЕД ОТВЕТОМ", r.stdout)
         self.assertIn("Команда для обновления Kanban", r.stdout)
 
