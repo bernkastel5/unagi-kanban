@@ -55,6 +55,9 @@ class WebTest(unittest.TestCase):
         self.assertIn('id="projectSearch"', page)
         self.assertIn('id="flowViewBtn"', page)
         self.assertIn("flow-status", page)
+        self.assertIn("checkpoint-map", page)
+        self.assertIn("mapPointClick", page)
+        self.assertIn("Связать точки", page)
         self.assertIn("unagi-flow-columns", page)
         self.assertIn("unagi-favorites", page)
         self.assertNotIn("локальная доска</small>", page)
@@ -124,16 +127,39 @@ class WebTest(unittest.TestCase):
         point = json.loads(body)["data"]
         self.assertFalse(point["crossed"])
 
-        status, body, _ = self.request(f"/api/checkpoints/{point['id']}", "PATCH", {"crossed": True})
+        status, body, _ = self.request(f"/api/checkpoints/{point['id']}", "PATCH", {"crossed": True, "x": 250, "y": 150})
         self.assertEqual(status, 200, body)
-        self.assertTrue(json.loads(body)["data"]["crossed"])
+        updated = json.loads(body)["data"]
+        self.assertTrue(updated["crossed"])
+        self.assertEqual((updated["x"], updated["y"]), (250, 150))
+
+        status, body, _ = self.request(
+            "/api/checkpoints", "POST", {"project": "flow-api", "title": "Проверка релиза"}
+        )
+        self.assertEqual(status, 201, body)
+        second = json.loads(body)["data"]
+        status, body, _ = self.request(
+            "/api/checkpoint-links", "POST",
+            {"from_id": point["id"], "to_id": second["id"]},
+        )
+        self.assertEqual(status, 201, body)
+        status, body, _ = self.request(
+            "/api/checkpoint-links", "POST",
+            {"from_id": second["id"], "to_id": point["id"]},
+        )
+        self.assertEqual(status, 400)
 
         _, body, _ = self.request("/api/state?project=flow-api")
         state = json.loads(body)["data"]
         flow = next(item for item in state["flow"] if item["slug"] == "flow-api")
         self.assertEqual(flow["status"], "waiting")
         self.assertTrue(flow["checkpoints"][0]["crossed"])
+        self.assertEqual(flow["links"], [{"from_id": point["id"], "to_id": second["id"]}])
 
+        status, _, _ = self.request(
+            f"/api/checkpoint-links?from_id={point['id']}&to_id={second['id']}", "DELETE"
+        )
+        self.assertEqual(status, 200)
         status, body, _ = self.request(f"/api/checkpoints/{point['id']}", "DELETE")
         self.assertEqual(status, 400)
         status, _, _ = self.request(f"/api/checkpoints/{point['id']}?force=true", "DELETE")

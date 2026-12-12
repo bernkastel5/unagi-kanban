@@ -33,9 +33,11 @@ from .repo import (
     add_status,
     board_data,
     create_checkpoint,
+    create_checkpoint_link,
     create_project,
     create_task,
     delete_checkpoint,
+    delete_checkpoint_link,
     delete_project,
     delete_task,
     get_project,
@@ -149,8 +151,9 @@ unagi-kanban — локальная kanban-система v{ver}
   flow status -p <project> running|waiting|stopped
       running — идёт; waiting — ждёт внешнего; stopped — можно ускорить ресурсами.
   flow point-add -p <project> "Название" [--desc "Контекст"] [--owner "Роль"] [--effort 2]
-  flow point-edit <id> [--title ...] [--desc ...] [--owner ...] [--effort ...]
+  flow point-edit <id> [--title ...] [--desc ...] [--owner ...] [--effort ...] [--x ...] [--y ...]
   flow point-cross <id> / flow point-reopen <id>
+  flow point-link <from-id> <to-id> / flow point-unlink <from-id> <to-id>
   flow point-rm <id> --force
       Контрольные точки — узлы, на которых проект может остановиться.
   agent-prompt [-p <project>]
@@ -196,9 +199,11 @@ ID задачи в unagi-kanban — только положительное де
 3. Состояние проекта и узлы возможной остановки:
 `kanban flow status -p <project> running|waiting|stopped`
 `kanban flow point-add -p <project> "Название точки" [--desc "Контекст"] [--owner "Роль или владелец"] [--effort 0..10000]`
-`kanban flow point-edit <целый-id> [--title "Название"] [--desc "Контекст"] [--owner "Роль"] [--effort 0..10000]`
+`kanban flow point-edit <целый-id> [--title "Название"] [--desc "Контекст"] [--owner "Роль"] [--effort 0..10000] [--x 0..1000] [--y 0..450]`
 `kanban flow point-cross <целый-id>`
 `kanban flow point-reopen <целый-id>`
+`kanban flow point-link <from-id> <to-id>` — направленная связь, без циклов.
+`kanban flow point-unlink <from-id> <to-id>` — снять связь.
 `kanban flow ls [-p <project>]` — чтение; не является командой изменения.
 Состояния строго: running = процесс идёт, waiting = ожидание внешнего, stopped = не идёт, но может стартовать при выделении ресурсов.
 
@@ -251,7 +256,8 @@ MUTATING = {
     "tasks title", "tasks desc", "tasks due", "tasks priority", "tasks labels",
     "tasks parent", "tasks rm", "tasks reorder", "projects new", "projects rm",
     "statuses add", "statuses rename", "flow status", "flow point-add",
-    "flow point-edit", "flow point-cross", "flow point-reopen", "flow point-rm",
+    "flow point-edit", "flow point-cross", "flow point-reopen", "flow point-link",
+    "flow point-unlink", "flow point-rm",
 }
 
 
@@ -560,14 +566,19 @@ def h_flow_point_add(args, dbp, c: Color) -> Result:
 
 
 def h_flow_point_edit(args, dbp, c: Color) -> Result:
-    if all(getattr(args, key) is None for key in ("title", "desc", "owner", "effort")):
+    if all(getattr(args, key) is None for key in ("title", "desc", "owner", "effort", "x", "y")):
         raise KanbanError("Укажите хотя бы одно поле для изменения")
-    point = update_checkpoint(dbp, args.point_id, title=args.title, description=args.desc, owner=args.owner, effort=args.effort)
+    point = update_checkpoint(
+        dbp, args.point_id, title=args.title, description=args.desc, owner=args.owner,
+        effort=args.effort, x=args.x, y=args.y,
+    )
     parts = []
     if args.title is not None: parts.append(f"--title {_q(point.title)}")
     if args.desc is not None: parts.append(f"--desc {_q(point.description)}")
     if args.owner is not None: parts.append(f"--owner {_q(point.owner)}")
     if args.effort is not None: parts.append(f"--effort {point.effort:g}")
+    if args.x is not None: parts.append(f"--x {point.x:g}")
+    if args.y is not None: parts.append(f"--y {point.y:g}")
     snippet = f"kanban flow point-edit {point.id} " + " ".join(parts)
     return Result(f"Точка #{point.id} обновлена.\n", asdict(point), True, snippet)
 
@@ -578,6 +589,20 @@ def h_flow_point_cross(args, dbp, c: Color) -> Result:
     verb = "point-cross" if args.crossed else "point-reopen"
     return Result(f"Точка #{point.id} {action}.\n", asdict(point), True,
                   f"kanban flow {verb} {point.id}")
+
+
+def h_flow_point_link(args, dbp, c: Color) -> Result:
+    link = create_checkpoint_link(dbp, args.from_id, args.to_id)
+    snippet = f"kanban flow point-link {args.from_id} {args.to_id}"
+    return Result(f"Связь #{args.from_id} → #{args.to_id} создана.\n", link, True, snippet)
+
+
+def h_flow_point_unlink(args, dbp, c: Color) -> Result:
+    delete_checkpoint_link(dbp, args.from_id, args.to_id)
+    snippet = f"kanban flow point-unlink {args.from_id} {args.to_id}"
+    return Result(f"Связь #{args.from_id} → #{args.to_id} удалена.\n", {
+        "from_id": args.from_id, "to_id": args.to_id,
+    }, True, snippet)
 
 
 def h_flow_point_rm(args, dbp, c: Color) -> Result:
@@ -783,12 +808,20 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--desc")
     sp.add_argument("--owner")
     sp.add_argument("--effort", type=float)
+    sp.add_argument("--x", type=float, help="координата X карты, 0..1000")
+    sp.add_argument("--y", type=float, help="координата Y карты, 0..450")
     sp = _add_leaf(flow_actions, "point-cross", h_flow_point_cross)
     sp.add_argument("point_id", type=int)
     sp.set_defaults(crossed=True)
     sp = _add_leaf(flow_actions, "point-reopen", h_flow_point_cross)
     sp.add_argument("point_id", type=int)
     sp.set_defaults(crossed=False)
+    sp = _add_leaf(flow_actions, "point-link", h_flow_point_link)
+    sp.add_argument("from_id", type=int)
+    sp.add_argument("to_id", type=int)
+    sp = _add_leaf(flow_actions, "point-unlink", h_flow_point_unlink)
+    sp.add_argument("from_id", type=int)
+    sp.add_argument("to_id", type=int)
     sp = _add_leaf(flow_actions, "point-rm", h_flow_point_rm)
     sp.add_argument("point_id", type=int)
     sp.add_argument("--force", action="store_true")

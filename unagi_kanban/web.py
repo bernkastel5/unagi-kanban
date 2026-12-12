@@ -19,9 +19,11 @@ from .repo import (
     KanbanError,
     add_status,
     create_checkpoint,
+    create_checkpoint_link,
     create_project,
     create_task,
     delete_checkpoint,
+    delete_checkpoint_link,
     delete_project,
     delete_task,
     get_project,
@@ -178,8 +180,15 @@ def _handler_class(db_path):
                         db_path, data.get("project", ""), data.get("title", ""),
                         description=data.get("description", ""),
                         owner=data.get("owner", ""), effort=data.get("effort", 0),
+                        x=data.get("x"), y=data.get("y"),
                     )
                     self._ok(asdict(checkpoint), 201)
+                    return
+                if parts == ["api", "checkpoint-links"]:
+                    link = create_checkpoint_link(
+                        db_path, int(data.get("from_id", 0)), int(data.get("to_id", 0))
+                    )
+                    self._ok(link, 201)
                     return
                 if parts == ["api", "tasks"]:
                     task = create_task(
@@ -238,6 +247,8 @@ def _handler_class(db_path):
                         owner=data.get("owner") if "owner" in data else None,
                         effort=data.get("effort") if "effort" in data else None,
                         crossed=crossed,
+                        x=data.get("x") if "x" in data else None,
+                        y=data.get("y") if "y" in data else None,
                     )
                     self._ok(asdict(checkpoint))
                     return
@@ -282,7 +293,14 @@ def _handler_class(db_path):
             try:
                 parsed = urlparse(self.path)
                 parts = self._parts(parsed)
-                force = parse_qs(parsed.query).get("force", [""])[0].lower() == "true"
+                query = parse_qs(parsed.query)
+                if parts == ["api", "checkpoint-links"]:
+                    from_id = int(query.get("from_id", [""])[0])
+                    to_id = int(query.get("to_id", [""])[0])
+                    delete_checkpoint_link(db_path, from_id, to_id)
+                    self._ok({"from_id": from_id, "to_id": to_id})
+                    return
+                force = query.get("force", [""])[0].lower() == "true"
                 if not force:
                     raise KanbanError("Необратимая операция требует параметр ?force=true")
                 if len(parts) == 3 and parts[:2] == ["api", "projects"]:

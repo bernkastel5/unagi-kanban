@@ -26,8 +26,8 @@ Russian; command and machine identifiers are in English.
 - Terminal board, task tree, filters, search, and project statistics.
 - Browser GUI with light and dark themes.
 - Cross-project overview with active, completed, and overdue counts.
-- Project Flow panel with a red/amber/green state, ordered blocker checkpoints,
-  owner/role, effort estimate, and crossed status.
+- Project Flow panel with a red/amber/green state, draggable blocker nodes,
+  directed dependency arrows, owner/role, effort estimate, and crossed status.
 - Responsive project frames with a user-adjustable one-to-four-column layout and fullscreen focus.
 - Direct same-LAN access for Android/desktop browsers with automatic five-second refresh (no cloud service).
 - Searchable project switcher and browser-local favorites.
@@ -74,9 +74,10 @@ terminal.
 Choose **Flow** in the GUI to see one frame per project. Set each project's
 state to running (green), waiting for an external dependency (amber), or
 stopped but resumable with more people (red). Add blocker checkpoints with a
-description, owner/needed role, and person-day estimate; mark them crossed as
-work moves forward. The `−` / `+` controls adjust one to four frames per row,
-and each frame can expand fullscreen.
+description, owner/needed role, and person-day estimate; place nodes by
+dragging them on the map and connect them with directed arrows (cycles are
+rejected). Mark checkpoints crossed as work moves forward. The `−` / `+`
+controls adjust one to four frames per row, and each frame can expand fullscreen.
 
 For direct desktop-to-Android access on a trusted local Wi-Fi network, run the
 SQLite host on the computer:
@@ -99,6 +100,8 @@ Agent-facing examples:
 kanban flow status -p client-site waiting
 kanban flow point-add -p client-site "API credentials" --owner "Client PM" --effort 1.5
 kanban flow point-cross 4
+kanban flow point-link 4 5
+kanban flow point-unlink 4 5
 kanban --json flow ls -p client-site
 ```
 
