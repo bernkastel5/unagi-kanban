@@ -58,6 +58,8 @@ class WebTest(unittest.TestCase):
         self.assertIn("checkpoint-map", page)
         self.assertIn("mapPointClick", page)
         self.assertIn("Связать точки", page)
+        self.assertIn("word-break:break-word", page)
+        self.assertIn("M2 2 L16 9 L2 16", page)
         self.assertIn("unagi-flow-columns", page)
         self.assertIn("unagi-favorites", page)
         self.assertNotIn("локальная доска</small>", page)
