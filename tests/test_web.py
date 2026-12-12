@@ -63,6 +63,8 @@ class WebTest(unittest.TestCase):
         self.assertIn("wrapMapTitle", page)
         self.assertIn("titleMarkup", page)
         self.assertIn("unagi-flow-columns", page)
+        self.assertIn("unagi-flow-hidden", page)
+        self.assertIn("toggleFlowProjectVisibility", page)
         self.assertIn("unagi-favorites", page)
         self.assertNotIn("локальная доска</small>", page)
 

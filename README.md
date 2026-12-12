@@ -77,7 +77,9 @@ stopped but resumable with more people (red). Add blocker checkpoints with a
 description, owner/needed role, and person-day estimate; place nodes by
 dragging them on the map and connect them with directed arrows (cycles are
 rejected). Mark checkpoints crossed as work moves forward. The `−` / `+`
-controls adjust one to four frames per row, and each frame can expand fullscreen.
+controls adjust one to four frames per row, and each frame can expand fullscreen. Projects can be hidden from this panel
+without deleting their data; the hidden list persists in that browser and can
+be restored from **Show hidden**.
 
 For direct desktop-to-Android access on a trusted local Wi-Fi network, run the
 SQLite host on the computer:
